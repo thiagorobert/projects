@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="About Colobot on WASM: Colobot, the game where you program robots, running in your browser."
+    />
+    <title>About · Colobot on WASM</title>
+    <!-- Relative links between these pages (works under / or /projects/); app and outside links are absolute. -->
+    <style>
+      :root {
+        --bg: #fbfaf8;
+        --fg: #1c1b1a;
+        --muted: #6b6862;
+        --rule: #e7e4df;
+        --accent: #c2410c;
+        --bot: #ca8a04;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141413;
+          --fg: #ecebe8;
+          --muted: #9c9891;
+          --rule: #2b2a28;
+          --accent: #fb923c;
+          --bot: #facc15;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        font-size: 1.0625rem;
+        line-height: 1.7;
+      }
+      main {
+        max-width: 38rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.5rem 4rem;
+      }
+      @media (min-width: 40rem) {
+        main {
+          padding-top: 5rem;
+        }
+      }
+      .back {
+        display: inline-block;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.9375rem;
+        padding: 0.25rem 0;
+      }
+      .back:hover,
+      .back:focus-visible {
+        color: var(--fg);
+      }
+      .mark {
+        display: block;
+        width: 2.75rem;
+        height: 2.75rem;
+        margin: 3rem 0 1.25rem;
+      }
+      h1 {
+        font-size: 2rem;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        font-weight: 700;
+        margin: 0 0 2rem;
+      }
+      p {
+        margin: 0 0 1.375rem;
+      }
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        margin-top: 2rem;
+      }
+      .links a {
+        text-decoration: none;
+      }
+      .links a:hover {
+        text-decoration: underline;
+      }
+      .signoff {
+        margin-top: 2.5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--rule);
+        color: var(--muted);
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 0.2em;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="../">← Back to projects</a>
+
+      <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+        <line x1="24" y1="6" x2="24" y2="12" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" />
+        <circle cx="24" cy="5" r="3" fill="var(--accent)" />
+        <rect x="7" y="12" width="34" height="25" rx="7" fill="var(--bot)" />
+        <circle cx="17" cy="24.5" r="4" fill="var(--bg)" />
+        <circle cx="31" cy="24.5" r="4" fill="var(--bg)" />
+        <rect x="12" y="40" width="24" height="4" rx="2" fill="var(--muted)" />
+      </svg>
+
+      <h1>About Colobot on WASM</h1>
+
+      <p>
+        About seven years ago I was browsing Ubuntu Software, Ubuntu's app
+        store, and came across Colobot. A lot of the things I've gotten into
+        started that way, like
+        <a href="https://blog.thiago.pub/2022/02/01/sonic-pi.html">Sonic Pi</a>
+        and
+        <a href="https://blog.thiago.pub/2022/02/16/scumm-vm.html">ScummVM</a>.
+      </p>
+
+      <p>
+        Colobot is a game about building and commanding robots on alien
+        planets. I played it for a while. Honestly, the game itself isn't that
+        engaging. But it comes with a language, CBOT, for programming the
+        robots, and that's what got me hooked. It's also how
+        <a href="../autocolobot/">Autocolobot</a> started, but that's another
+        story.
+      </p>
+
+      <p>
+        For the last few years I've had the idea of running it on WebAssembly,
+        right in the browser. I read up on WASM, but I never got very far.
+      </p>
+
+      <p>
+        In December 2026, with Claude's help, I finally got it ported. It's
+        the whole game, menus and missions included: Colobot: Gold Edition
+        0.1.12, compiled to WebAssembly with Emscripten and drawn with WebGL 2,
+        in a browser tab. It's an early version: no sound yet.
+      </p>
+
+      <p>
+        Colobot isn't mine. It was made by
+        <a href="https://www.epsitec.ch/">Epsitec</a>, who released its source
+        code under the
+        <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a> in 2012,
+        and the community has kept it going ever since:
+        <a href="https://colobot.info/">Colobot: Gold Edition</a> is developed
+        by TerranovaTeam, part of the International Colobot Community. This
+        port is their game plus my changes, under the same license, and it
+        isn't affiliated with Epsitec or TerranovaTeam. Thank you for keeping
+        it alive.
+      </p>
+
+      <p class="links">
+        <a href="https://thiago.pub/autocolobot/play/">Play it →</a>
+        <a href="https://github.com/thiagorobert/autocolobot">Source</a>
+        <a href="../autocolobot/">Autocolobot</a>
+      </p>
+
+      <p class="signoff">
+        — Thiago · one of a <a href="../">few things I've been building</a>.
+      </p>
+    </main>
+  </body>
+</html>
