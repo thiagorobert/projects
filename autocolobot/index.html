@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="About Autocolobot: Colobot playing itself, robots running their own programs against alien ants."
+    />
+    <title>About · Autocolobot</title>
+    <!-- Relative links between these pages (works under / or /projects/); app and outside links are absolute. -->
+    <style>
+      :root {
+        --bg: #fbfaf8;
+        --fg: #1c1b1a;
+        --muted: #6b6862;
+        --rule: #e7e4df;
+        --accent: #c2410c;
+        --bot: #ca8a04;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141413;
+          --fg: #ecebe8;
+          --muted: #9c9891;
+          --rule: #2b2a28;
+          --accent: #fb923c;
+          --bot: #facc15;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        font-size: 1.0625rem;
+        line-height: 1.7;
+      }
+      main {
+        max-width: 38rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.5rem 4rem;
+      }
+      @media (min-width: 40rem) {
+        main {
+          padding-top: 5rem;
+        }
+      }
+      .back {
+        display: inline-block;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.9375rem;
+        padding: 0.25rem 0;
+      }
+      .back:hover,
+      .back:focus-visible {
+        color: var(--fg);
+      }
+      .mark {
+        display: block;
+        width: 2.75rem;
+        height: 2.75rem;
+        margin: 3rem 0 1.25rem;
+      }
+      h1 {
+        font-size: 2rem;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        font-weight: 700;
+        margin: 0 0 2rem;
+      }
+      p {
+        margin: 0 0 1.375rem;
+      }
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        margin-top: 2rem;
+      }
+      .links a {
+        text-decoration: none;
+      }
+      .links a:hover {
+        text-decoration: underline;
+      }
+      .signoff {
+        margin-top: 2.5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--rule);
+        color: var(--muted);
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 0.2em;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="../">← Back to projects</a>
+
+      <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M 40.5 12.5 A 20 20 0 1 0 44 24" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M 34.5 12 L 40.8 12.8 L 41.8 6.5" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        <rect x="13" y="16" width="22" height="17" rx="5" fill="var(--bot)" />
+        <circle cx="19.5" cy="24.5" r="2.8" fill="var(--bg)" />
+        <circle cx="28.5" cy="24.5" r="2.8" fill="var(--bg)" />
+      </svg>
+
+      <h1>About Autocolobot</h1>
+
+      <p>
+        Colobot hooked me with CBOT, the language you use to program its
+        robots (how I found the game is on the
+        <a href="../colobot-wasm/">Colobot on WASM</a> page). Before long I
+        was trying to win one particular level automatically: a mission on
+        Tropica against two alien queens and the swarm they keep spawning. I
+        wrote all of that code by hand.
+      </p>
+
+      <p>
+        That's where the idea for Autocolobot came from: have the game play
+        itself. Play it over and over, keep what works and drop what doesn't,
+        survival of the fittest, a bit like reinforcement learning, so the AI
+        in the game gets better on its own.
+      </p>
+
+      <p>
+        I worked on it for a while. Then life got busy, and I put it aside.
+      </p>
+
+      <p>
+        In December 2026, while porting Colobot to WebAssembly with Claude's
+        help, I made real progress on it too.
+      </p>
+
+      <p>
+        Where it stands: on that first mission, with a few changes to the
+        game's rules, the robots win more than 99% of the time, with flying
+        robots taking out the queens from the air. Winning fairly with ground
+        robots alone is still unsolved.
+      </p>
+
+      <p>
+        There's also a new arena, a volcano made for watching. You can watch a
+        battle there in your browser: robots against alien ants, every robot
+        running its own program, and a camera that follows the action. Nobody's
+        at the controls.
+      </p>
+
+      <p>
+        The bigger idea, an AI that keeps getting better on its own, is still
+        where this is going.
+      </p>
+
+      <p class="links">
+        <a href="https://thiago.pub/autocolobot/">Watch a battle →</a>
+        <a href="https://github.com/thiagorobert/autocolobot">Source</a>
+        <a href="../colobot-wasm/">Colobot on WASM</a>
+      </p>
+
+      <p class="signoff">
+        — Thiago · one of a <a href="../">few things I've been building</a>.
+      </p>
+    </main>
+  </body>
+</html>
