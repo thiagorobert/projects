@@ -30,9 +30,11 @@ Links between these files are relative (`projects/…`, `../../`, `../autocolobo
 2. **s3**: uploads `index.html` to `s3://thiago.pub/index.html` and `projects/` to `s3://thiago.pub/projects/`
    (HTML: `text/html; charset=utf-8`, `max-age=300`; images: `max-age=86400`), deletes what's no longer in the
    repo under `projects/` only, then invalidates `/`, `/index.html` and `/projects/*` on CloudFront
-   (EJLT6FMDLT5) and waits for it. AWS access is OIDC, with the role in the repo variable
-   `AWS_DEPLOY_ROLE_ARN`; if it's unset, nothing is published and the run says so in a notice.
-3. **pages**: once thiago.pub has the pages, deploys the stubs to GitHub Pages, so the old URLs redirect:
+   (EJLT6FMDLT5) and waits for it. Last, it fetches every file from https://thiago.pub/ (directories by
+   their URL, like `/projects/colobot-wasm/`) and checks it's byte for byte the one just uploaded. AWS
+   access is OIDC, with the role in the repo variable `AWS_DEPLOY_ROLE_ARN`; if it's unset, nothing is
+   published and the run says so in a notice.
+3. **pages**: only once that check passes, deploys the stubs to GitHub Pages, so the old URLs redirect:
 
    | Old (blog.thiago.pub)          | New                                        |
    | ------------------------------ | ------------------------------------------ |
@@ -50,7 +52,12 @@ else there (the résumé, `autocolobot/`, PDFs, images) belongs to something els
 
 `.github/workflows/ci.yml` runs the same checks on pull requests, plus actionlint.
 
-Roll back: revert the commit on main; the deploy publishes the reverted tree.
+If a deploy fails after the upload (an invalidation that takes over 30 minutes, or the thiago.pub check),
+the new files are live on S3 but the redirects aren't deployed: fix the cause, then re-run the failed jobs.
+
+Roll back a content change: revert the commit on main; the deploy publishes the reverted tree. Undoing the
+move to thiago.pub itself takes more than a revert (which would just stop deploying): switch the Pages source
+back to "Deploy from a branch" (main, `/`) and the bucket's index document back to what the résumé needs.
 
 ## One-time setup
 Done once, by someone with AWS and repo admin access; nothing here does it.

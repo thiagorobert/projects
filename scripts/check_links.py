@@ -9,9 +9,13 @@ or https://thiago.pub/... under / or /projects/) must name a file in the tree;
 a directory URL needs its index.html. Nothing may link to the old
 blog.thiago.pub/projects/ URLs.
 
+Each page's canonical and og:url must be its own thiago.pub URL.
+
 --pages DIR checks the redirect stubs from scripts/redirects.py, as served at
-blog.thiago.pub/projects/: each page of the site has one, and each one's
-location.replace(), meta refresh and canonical name the same existing page.
+blog.thiago.pub/projects/: each page of the site has one; its meta refresh and
+canonical name that page, and its script, run in node with a fake location,
+redirects there keeping the query and #hash. 404.html, run the same way, sends
+each moved file to its thiago.pub URL and anything else to the home page.
 
 --external also fetches every outside URL (read-only GETs) and lists the ones
 that don't answer 200; those are warnings, not failures.
@@ -22,6 +26,8 @@ import html.parser
 import json
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -30,6 +36,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = "https://thiago.pub/"
 OLD = "https://blog.thiago.pub/projects/"
+OLD_PATH = urllib.parse.urlsplit(OLD).path
 
 errors: list[str] = []
 
@@ -119,6 +126,42 @@ def resolve(url: str, origin: str, files: dict[str, pathlib.Path]) -> str | None
     return rel if rel in files else None
 
 
+def is_old(url: str) -> bool:
+    """Does this URL point at the old blog.thiago.pub/projects site (any scheme, with or without the slash)?"""
+    u = urllib.parse.urlsplit(url)
+    return u.netloc.lower() == "blog.thiago.pub" and (u.path == "/projects" or u.path.startswith("/projects/"))
+
+
+# Runs a page's inline scripts with a fake `location` and prints the URLs passed to location.replace().
+NODE = r"""
+const { code, cases } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const out = cases.map(([pathname, search, hash]) => {
+  const calls = [];
+  const location = { pathname, search, hash, replace: (u) => calls.push(String(u)) };
+  new Function("location", code)(location);
+  return calls;
+});
+console.log(JSON.stringify(out));
+"""
+
+
+def run_scripts(where: str, scripts: list[str], cases: list[tuple[str, str]]) -> None:
+    """Assert that running `scripts` at each (path, expected URL) calls location.replace(expected) once."""
+    node = shutil.which("node")
+    if not node:
+        error(f"{where}: node is needed to run the redirect scripts")
+        return
+    search, hash_ = "?q=1", "#h"
+    payload = json.dumps({"code": "\n".join(scripts), "cases": [[path, search, hash_] for path, _ in cases]})
+    r = subprocess.run([node, "-e", NODE], input=payload, capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        error(f"{where}: script failed in node: {r.stderr.strip()[:300]}")
+        return
+    for (path, want), calls in zip(cases, json.loads(r.stdout)):
+        if calls != [want + search + hash_]:
+            error(f"{where}: at {path}{search}{hash_} it calls location.replace with {calls}, want {[want + search + hash_]}")
+
+
 def owned(url: str) -> bool:
     """Is this thiago.pub URL one of this repo's (/, /index.html, /projects/...)?"""
     if not url.startswith(SITE):
@@ -143,8 +186,8 @@ def check_tree(name, origin, files, other=None):
                 continue
             url = urllib.parse.urljoin(base, ref)
             where = f"{name}/{rel}: {what} {ref!r}"
-            if url.startswith(OLD) and origin == SITE:
-                error(f"{where}: links to the old {OLD} URL")
+            if is_old(url) and origin == SITE:
+                error(f"{where}: links to the old {OLD} site")
             elif url.startswith(origin) and (origin != SITE or owned(url) or not urllib.parse.urlsplit(ref).scheme):
                 # Relative and root-relative links must stay in the tree; absolute ones may
                 # name other thiago.pub paths (the résumé, autocolobot/).
@@ -185,9 +228,7 @@ def check_stubs(pages_root: pathlib.Path, site: dict[str, pathlib.Path]) -> set[
             error(f"{where}: meta refresh {p.refresh!r} != {target}")
         if p.refresh_outside_noscript:
             error(f"{where}: meta refresh outside <noscript>")
-        js = f"location.replace({json.dumps(target)} + location.search + location.hash)"
-        if not any(js in s for s in p.scripts):
-            error(f"{where}: no {js}")
+        run_scripts(where, p.scripts, [(OLD_PATH + rel.removesuffix("index.html"), target), (OLD_PATH + rel, target)])
     nf = parsed.get("404.html")
     if not nf:
         error("pages/404.html: missing")
@@ -199,8 +240,12 @@ def check_stubs(pages_root: pathlib.Path, site: dict[str, pathlib.Path]) -> set[
         want = sorted(r.removeprefix("projects/") for r in site if r.startswith("projects/") and not r.endswith(".html"))
         if sorted(moved) != want:
             error(f"pages/404.html: moved files {moved} != the site's {want}")
-        if "location.hash" not in "".join(nf.scripts):
-            error("pages/404.html: doesn't keep the #hash")
+        if nf.refresh != SITE or nf.refresh_outside_noscript:
+            error(f"pages/404.html: want a <noscript> meta refresh to {SITE}, got {nf.refresh!r}")
+        cases = [(OLD_PATH + rel, SITE + "projects/" + rel) for rel in want]
+        cases += [(OLD_PATH + p, SITE) for p in ("nope", "nope/", "assets/nope.webp", "assets/", "")]
+        cases += [("/elsewhere/assets/" + want[0], SITE)] if want else []
+        run_scripts("pages/404.html", nf.scripts, cases)
     print(f"pages: {len(files)} files ({len(expected)} stubs + 404.html), redirects checked")
     return outside
 
@@ -227,7 +272,13 @@ def main() -> int:
     if not site["index.html"].is_file():
         error("index.html: missing")
         site.pop("index.html")
-    _, outside = check_tree("site", SITE, site)
+    parsed, outside = check_tree("site", SITE, site)
+    for rel, p in parsed.items():
+        url = served_url(SITE, rel)
+        if p.canonical != url:
+            error(f"site/{rel}: canonical {p.canonical!r} != {url}")
+        if p.meta.get("og:url") != url:
+            error(f"site/{rel}: og:url {p.meta.get('og:url')!r} != {url}")
     print(f"site: {len(site)} files, {sum(r.endswith('.html') for r in site)} pages checked")
     if args.pages:
         outside |= check_stubs(args.pages, site)

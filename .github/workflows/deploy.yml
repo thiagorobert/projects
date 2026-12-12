@@ -2,8 +2,9 @@
 #
 #   check  checks every link, generates the redirect stubs from the repo tree and checks them too
 #   s3     uploads index.html to s3://thiago.pub/index.html and syncs projects/ to s3://thiago.pub/projects/
-#          (nothing else in the bucket is touched), then invalidates them on CloudFront
-#   pages  deploys the redirect stubs to GitHub Pages, once thiago.pub has the pages they point to
+#          (nothing else in the bucket is touched), invalidates them on CloudFront, then checks that
+#          thiago.pub serves exactly these files
+#   pages  deploys the redirect stubs to GitHub Pages, once thiago.pub serves the pages they point to
 #
 # AWS access: OIDC, assuming the role in the repo variable AWS_DEPLOY_ROLE_ARN. Without it, nothing is
 # published (a notice says so). One-time setup and the IAM policies: README.md.
@@ -53,7 +54,7 @@ jobs:
       id-token: write
       contents: read
     outputs:
-      published: ${{ steps.invalidate.outputs.published }}
+      published: ${{ steps.live.outputs.published }}
     steps:
       - name: Check that AWS is set up
         id: setup
@@ -87,11 +88,12 @@ jobs:
           html=(--content-type "text/html; charset=utf-8" --cache-control "max-age=300")
           # Images aren't fingerprinted: a day in browsers (CloudFront is invalidated below).
           long=(--cache-control "max-age=86400")
-          aws s3 cp index.html "s3://$BUCKET/index.html" "${html[@]}"
-          aws s3 cp projects/ "s3://$BUCKET/projects/" --recursive --exclude "*" --include "*.html" "${html[@]}"
+          # Assets first, then the HTML that references them.
           aws s3 cp projects/ "s3://$BUCKET/projects/" --recursive --exclude "*" --include "*.webp" --content-type image/webp "${long[@]}"
           # Anything else: the CLI guesses the content type from the extension.
           aws s3 cp projects/ "s3://$BUCKET/projects/" --recursive --exclude "*.html" --exclude "*.webp" "${long[@]}"
+          aws s3 cp projects/ "s3://$BUCKET/projects/" --recursive --exclude "*" --include "*.html" "${html[@]}"
+          aws s3 cp index.html "s3://$BUCKET/index.html" "${html[@]}"
           # Delete what's no longer in the repo, under projects/ only. --size-only: every file was just
           # uploaded with its headers above, so this never uploads (which would drop those headers).
           aws s3 sync projects/ "s3://$BUCKET/projects/" --delete --size-only
@@ -103,7 +105,33 @@ jobs:
           id=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
             --paths / /index.html '/projects/*' --query Invalidation.Id --output text)
           echo "Invalidation $id"
-          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$id"
+          # Each wait gives up after ~10 minutes; allow up to three before calling it a failure.
+          for attempt in 1 2 3; do
+            if aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$id"; then
+              exit 0
+            fi
+            echo "Invalidation $id is still in progress (wait $attempt of 3)"
+          done
+          echo "::error title=Invalidation not done::Invalidation $id didn't complete in 30 minutes; the files are uploaded. Re-run the failed jobs to check thiago.pub and deploy the redirects."
+          exit 1
+      - name: Check that thiago.pub serves exactly these files
+        id: live
+        if: steps.setup.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          # The redirects only go live if this passes: a directory URL serving its index.html depends on the
+          # bucket's website index document being index.html (README.md, one-time setup).
+          failed=0
+          while IFS= read -r -d '' f; do
+            url="https://thiago.pub/${f%index.html}"
+            if curl -fsS --retry 3 --retry-all-errors "$url" | cmp -s - "$f"; then
+              echo "ok   $url"
+            else
+              echo "::error title=thiago.pub doesn't serve $f::$url isn't the file just uploaded. Is the bucket's index document index.html?"
+              failed=1
+            fi
+          done < <(find index.html projects -type f -print0 | sort -z)
+          [ "$failed" = 0 ]
           echo "published=true" >> "$GITHUB_OUTPUT"
           echo "Published https://thiago.pub/" >> "$GITHUB_STEP_SUMMARY"
 
