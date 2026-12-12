@@ -1,0 +1,124 @@
+# Publish the site to thiago.pub, then the redirect stubs to blog.thiago.pub/projects/.
+#
+#   check  checks every link, generates the redirect stubs from the repo tree and checks them too
+#   s3     uploads index.html to s3://thiago.pub/index.html and syncs projects/ to s3://thiago.pub/projects/
+#          (nothing else in the bucket is touched), then invalidates them on CloudFront
+#   pages  deploys the redirect stubs to GitHub Pages, once thiago.pub has the pages they point to
+#
+# AWS access: OIDC, assuming the role in the repo variable AWS_DEPLOY_ROLE_ARN. Without it, nothing is
+# published (a notice says so). One-time setup and the IAM policies: README.md.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# One deploy at a time; a newer push waits for the running one, never cancels it mid-sync.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  BUCKET: thiago.pub
+  DISTRIBUTION_ID: EJLT6FMDLT5
+  AWS_REGION: us-west-1
+
+jobs:
+  check:
+    name: Check links and build the redirect stubs
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate the redirect stubs
+        run: python3 scripts/redirects.py "$RUNNER_TEMP/pages"
+      - name: Check the site's links and the stubs
+        run: python3 scripts/check_links.py --pages "$RUNNER_TEMP/pages"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/pages
+
+  s3:
+    name: Publish to thiago.pub
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      published: ${{ steps.invalidate.outputs.published }}
+    steps:
+      - name: Check that AWS is set up
+        id: setup
+        env:
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::notice title=Not published::Only main is published; this run is on $GITHUB_REF."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$ROLE_ARN" ]; then
+            echo "::notice title=Not published::The repo variable AWS_DEPLOY_ROLE_ARN is not set, so nothing was published. See README.md, one-time setup."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.setup.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        if: steps.setup.outputs.enabled == 'true'
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: projects-deploy-${{ github.run_id }}
+      - name: Upload index.html and projects/
+        if: steps.setup.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          aws --version
+          html=(--content-type "text/html; charset=utf-8" --cache-control "max-age=300")
+          # Images aren't fingerprinted: a day in browsers (CloudFront is invalidated below).
+          long=(--cache-control "max-age=86400")
+          aws s3 cp index.html "s3://$BUCKET/index.html" "${html[@]}"
+          aws s3 cp projects/ "s3://$BUCKET/projects/" --recursive --exclude "*" --include "*.html" "${html[@]}"
+          aws s3 cp projects/ "s3://$BUCKET/projects/" --recursive --exclude "*" --include "*.webp" --content-type image/webp "${long[@]}"
+          # Anything else: the CLI guesses the content type from the extension.
+          aws s3 cp projects/ "s3://$BUCKET/projects/" --recursive --exclude "*.html" --exclude "*.webp" "${long[@]}"
+          # Delete what's no longer in the repo, under projects/ only. --size-only: every file was just
+          # uploaded with its headers above, so this never uploads (which would drop those headers).
+          aws s3 sync projects/ "s3://$BUCKET/projects/" --delete --size-only
+      - name: Invalidate CloudFront
+        id: invalidate
+        if: steps.setup.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          id=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
+            --paths / /index.html '/projects/*' --query Invalidation.Id --output text)
+          echo "Invalidation $id"
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$id"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "Published https://thiago.pub/" >> "$GITHUB_STEP_SUMMARY"
+
+  pages:
+    name: Deploy the redirects to GitHub Pages
+    needs: s3
+    # Only once thiago.pub has the pages the redirects point to.
+    if: needs.s3.outputs.published == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
